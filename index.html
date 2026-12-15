@@ -589,10 +589,52 @@
     }
 
     // Bridge cho Firebase module (khai báo sớm để luôn sẵn sàng trên mọi trình duyệt)
+    function countQuestions(d) {
+      return (d && Array.isArray(d.subjects) ? d.subjects : [])
+        .reduce((n, s) => n + (Array.isArray(s.questions) ? s.questions.length : 0), 0);
+    }
+
+    // Gộp dữ liệu máy + cloud: KHÔNG làm mất môn/câu hỏi/tiến độ của bên nào.
+    // Nếu trùng thì ưu tiên bản cloud (mới đồng bộ gần nhất).
+    function mergeStudyHubDb(local, cloud) {
+      const out = JSON.parse(JSON.stringify(cloud));
+      const localSubs = local && Array.isArray(local.subjects) ? local.subjects : [];
+      localSubs.forEach(ls => {
+        const cs = out.subjects.find(s => s.id === ls.id);
+        if (!cs) { out.subjects.push(JSON.parse(JSON.stringify(ls))); return; }
+        cs.questions = Array.isArray(cs.questions) ? cs.questions : [];
+        const ids = new Set(cs.questions.map(q => q.id));
+        (ls.questions || []).forEach(q => { if (!ids.has(q.id)) cs.questions.push(JSON.parse(JSON.stringify(q))); });
+        if (ls.progress) {
+          if (!cs.progress) cs.progress = JSON.parse(JSON.stringify(ls.progress));
+          else {
+            cs.progress.answers = Object.assign({}, ls.progress.answers || {}, cs.progress.answers || {});
+            cs.progress.graded = Object.assign({}, ls.progress.graded || {}, cs.progress.graded || {});
+          }
+        }
+      });
+      if (!out.subjects.some(s => s.id === out.activeSubjectId)) {
+        out.activeSubjectId = (local && local.activeSubjectId) || out.subjects[0].id;
+      }
+      if (typeof out.dark !== "boolean" && local) out.dark = !!local.dark;
+      return out;
+    }
+
+    // Sao lưu bản trên máy trước khi áp dụng dữ liệu cloud (giữ tối đa 5 bản gần nhất)
+    function backupLocalDb(localDb) {
+      try {
+        if (!countQuestions(localDb)) return;
+        localStorage.setItem(STORAGE_KEY + "_BACKUP_" + Date.now(), JSON.stringify(localDb));
+        const keys = Object.keys(localStorage).filter(k => k.startsWith(STORAGE_KEY + "_BACKUP_")).sort();
+        keys.slice(0, Math.max(0, keys.length - 5)).forEach(k => localStorage.removeItem(k));
+      } catch (e) { console.warn("Không tạo được bản sao lưu cục bộ", e); }
+    }
+
     window.getStudyHubDb = () => db;
     window.setStudyHubDbFromCloud = (cloudDb) => {
       if (cloudDb && Array.isArray(cloudDb.subjects) && cloudDb.subjects.length) {
-        db = cloudDb;
+        backupLocalDb(db);
+        db = mergeStudyHubDb(db, cloudDb);
         orderMap = {};
         optOrderMap = {};
         localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
@@ -1317,6 +1359,15 @@
     let saveTimer = null;
     let loadingCloud = false;
 
+    async function waitForBridge(ms = 4000) {
+      const t0 = Date.now();
+      while (typeof window.getStudyHubDb !== "function" || typeof window.setStudyHubDbFromCloud !== "function") {
+        if (Date.now() - t0 > ms) return false;
+        await new Promise(r => setTimeout(r, 100));
+      }
+      return true;
+    }
+
     function setBadge(text, stateClass = "") {
       badgeEl.textContent = text;
       badgeEl.className = "sync-badge" + (stateClass ? " " + stateClass : "");
@@ -1366,7 +1417,7 @@
     mobileLogoutBtn.addEventListener("click", handleGoogleSignOut);
 
     forceSyncBtn.addEventListener("click", async () => {
-      if (!activeUid) return;
+      if (!activeUid || typeof window.getStudyHubDb !== "function") return;
       try {
         await writeCloudNow(window.getStudyHubDb());
         if (typeof window.showToast === "function") window.showToast("Đã đồng bộ lên Firebase");
@@ -1415,12 +1466,12 @@
       loadingCloud = true;
 
       try {
+        if (!(await waitForBridge())) throw new Error("BRIDGE_MISSING");
         const ref = doc(firestore, "users", user.uid);
         const snapshot = await getDoc(ref);
         if (snapshot.exists() && snapshot.data()?.studyHub) {
-          if (typeof window.setStudyHubDbFromCloud === "function") {
-            window.setStudyHubDbFromCloud(snapshot.data().studyHub);
-          }
+          window.setStudyHubDbFromCloud(snapshot.data().studyHub); // gộp, không mất dữ liệu cũ
+          await writeCloudNow(window.getStudyHubDb());              // đẩy bản đã gộp lên để mọi máy giống nhau
           setBadge("Đã đồng bộ", "ok");
           statusEl.textContent = "Tự động đồng bộ môn học, câu hỏi & tiến độ";
         } else {
@@ -1428,9 +1479,19 @@
         }
       } catch (error) {
         console.error(error);
-        setBadge("Lỗi Rules", "err");
-        statusEl.textContent = "Không truy cập được Firestore — kiểm tra Rules";
-        alert("Đăng nhập thành công nhưng không truy cập được Firestore. Hãy kiểm tra Rules và quyền truy cập.\n" + error.message);
+        if (error.message === "BRIDGE_MISSING") {
+          setBadge("Cần tải lại", "err");
+          statusEl.textContent = "Trang đang chạy bản cũ — hãy tải lại trang";
+          alert("Trang đang chạy bản mã cũ (bị lưu cache). Hãy tải lại trang (Ctrl+F5 trên máy tính, hoặc đóng hẳn tab rồi mở lại trên điện thoại). Dữ liệu của bạn chưa bị thay đổi.");
+        } else if (error.code === "permission-denied") {
+          setBadge("Lỗi Rules", "err");
+          statusEl.textContent = "Không truy cập được Firestore — kiểm tra Rules";
+          alert("Đăng nhập thành công nhưng không truy cập được Firestore. Hãy kiểm tra Rules và quyền truy cập.\n" + error.message);
+        } else {
+          setBadge("Lỗi đồng bộ", "err");
+          statusEl.textContent = "Lỗi đồng bộ — dữ liệu vẫn lưu trên máy";
+          alert("Đăng nhập thành công nhưng đồng bộ bị lỗi (dữ liệu trên máy vẫn còn nguyên).\n" + (error.message || error.code));
+        }
       } finally {
         loadingCloud = false;
       }
