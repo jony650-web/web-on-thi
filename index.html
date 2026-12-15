@@ -70,7 +70,7 @@
       position: sticky;
       top: 0;
       height: 100vh;
-      overflow-y: auto;
+      overflow: hidden;
     }
     .brand { display: flex; justify-content: space-between; align-items: center; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
     .brand-title { font-size: 16px; font-weight: 800; color: var(--navy); }
@@ -344,6 +344,41 @@
     @media (max-width: 540px) {
       .stats, .filters, .grid-2 { grid-template-columns: 1fr; }
     }
+
+    /* ===== Sidebar: chỉ danh sách môn học cuộn được ===== */
+    .sidebar { height: 100vh; height: 100dvh; }
+    .sidebar > * { flex-shrink: 0; }
+    .subject-wrap { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+    .subject-wrap .subject-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-right: 4px; scrollbar-width: thin; }
+    .subject-item { flex-shrink: 0; }
+    .side-label { font-size: 11px; font-weight: 800; color: var(--muted); text-transform: uppercase; }
+    .backup-pop { display: flex; gap: 6px; margin-top: 6px; }
+    .backup-pop[hidden] { display: none; }
+    .backup-pop .btn { flex: 1; justify-content: center; }
+
+    /* ===== Phòng thi thử ===== */
+    .exam-room { position: fixed; inset: 0; z-index: 70; background: var(--bg); overflow-y: auto; }
+    .exam-room[hidden] { display: none; }
+    .ex-bar { position: sticky; top: 0; z-index: 2; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--navy); color: #fff; padding: 10px 20px; }
+    body.dark .ex-bar { color: #0b1120; }
+    .ex-timer { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; padding: 2px 12px; border-radius: 6px; background: rgba(255,255,255,.18); }
+    .ex-timer.low { background: var(--warn); color: #fff; }
+    .ex-timer.crit { background: var(--err); color: #fff; animation: exblink 1s infinite; }
+    @keyframes exblink { 50% { opacity: .55; } }
+    .ex-wrap { max-width: 1100px; margin: 0 auto; padding: 20px 20px 60px; }
+    .ex-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 14px; }
+    .ex-note { background: var(--warn-soft); border: 1px solid var(--warn); border-radius: var(--radius); padding: 10px 14px; margin-bottom: 14px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 13.5px; font-weight: 600; }
+    .ex-rules { font-size: 13px; color: var(--muted); padding-left: 18px; margin-top: 6px; }
+    .ex-check { display: flex; gap: 8px; align-items: center; font-size: 13px; font-weight: 600; }
+    .ex-check input { width: auto; }
+    .btn-warn { background: var(--warn-soft); border-color: var(--warn); color: var(--warn); }
+    .nav-item.flag { box-shadow: inset 0 -4px 0 var(--warn); }
+    .ex-legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 11.5px; color: var(--muted); margin-top: 10px; }
+    .ex-score { font-size: 56px; font-weight: 800; line-height: 1; }
+    .ex-pass { color: var(--ok); } .ex-fail { color: var(--err); }
+    .ex-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .ex-table th, .ex-table td { padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: left; }
+    .nav-grid.ex-grid { max-height: 300px; }
   </style>
 </head>
 <body class="locked">
@@ -403,19 +438,21 @@
         </div>
       </section>
 
-      <div>
-        <div style="font-size:11px;font-weight:800;color:var(--muted);text-transform:uppercase;margin-bottom:6px;">Danh sách môn học</div>
+      <div class="backup-menu">
+        <button class="btn" id="btnBackupToggle" style="width:100%;justify-content:space-between;"><span>💾 Sao lưu file JSON dự phòng</span><span id="backupCaret">▾</span></button>
+        <div class="backup-pop" id="backupPop" hidden>
+          <button class="btn btn-sm" id="btnExportBackup">⬇ Tải xuống</button>
+          <button class="btn btn-sm" id="btnImportBackup">⬆ Nạp file</button>
+        </div>
+        <input type="file" id="fileBackupInput" accept=".json" style="display:none" />
+      </div>
+
+      <div class="subject-wrap">
+        <div class="side-label">Danh sách môn học</div>
         <div class="subject-list" id="subjectList"></div>
       </div>
 
       <button class="btn btn-primary" id="btnOpenNewSubject">+ Thêm môn học mới</button>
-
-      <div class="sidebar-actions">
-        <div style="font-size:11px;font-weight:800;color:var(--muted);text-transform:uppercase;">Sao lưu file JSON dự phòng</div>
-        <button class="btn" id="btnExportBackup">⬇ Tải file sao lưu (.json)</button>
-        <button class="btn" id="btnImportBackup">⬆ Nạp file sao lưu (.json)</button>
-        <input type="file" id="fileBackupInput" accept=".json" style="display:none" />
-      </div>
     </aside>
 
     <main class="main">
@@ -432,7 +469,7 @@
 
       <div class="mode-tabs" id="modeTabs">
         <button class="tab-btn active" data-mode="PRACTICE">Luyện tập tức thì</button>
-        <button class="tab-btn" data-mode="EXAM">Thi thử</button>
+        <button class="tab-btn" data-mode="EXAM">🎓 Phòng thi thử</button>
         <button class="tab-btn" data-mode="WRONG_ONLY">Ôn câu sai</button>
         <button class="tab-btn" data-mode="FLASHCARD">Flashcard lật thẻ</button>
       </div>
@@ -608,6 +645,8 @@
     </div>
   </div>
 
+  <div class="exam-room" id="examRoom" hidden></div>
+
   <div class="toast" id="toast"></div>
 
   <script>
@@ -640,6 +679,7 @@
         cs.questions = Array.isArray(cs.questions) ? cs.questions : [];
         const ids = new Set(cs.questions.map(q => q.id));
         (ls.questions || []).forEach(q => { if (!ids.has(q.id)) cs.questions.push(JSON.parse(JSON.stringify(q))); });
+        { const ch = cs.examHistory || []; cs.examHistory = [...ch, ...(ls.examHistory || []).filter(h => !ch.some(x => x.t === h.t))].sort((x, y) => x.t - y.t).slice(-30); }
         if (ls.progress) {
           if (!cs.progress) cs.progress = JSON.parse(JSON.stringify(ls.progress));
           else {
@@ -964,6 +1004,7 @@
       applyTheme();
       const sub = getActiveSubject();
       ensureProgress(sub);
+      if (sub.progress.mode === "EXAM") sub.progress.mode = "PRACTICE";
       db.activeSubjectId = sub.id === EMPTY_ID ? "" : sub.id;
       persistDb();
 
@@ -1094,6 +1135,7 @@
     document.getElementById("modeTabs").addEventListener("click", e => {
       const btn = e.target.closest(".tab-btn");
       if (!btn) return;
+      if (btn.dataset.mode === "EXAM") { openExam(); return; }
       const sub = getActiveSubject();
       sub.progress.mode = btn.dataset.mode;
       sub.progress.currentIdx = 0;
@@ -1323,6 +1365,214 @@
     });
 
     render();
+  </script>
+
+  <script>
+    /* ===== PHÒNG THI THỬ ===== */
+    const room = document.getElementById("examRoom");
+    const EX = { stage: "setup", cfg: null, qs: [], optOrder: {}, ans: {}, flag: {}, idx: 0, end: 0, total: 0, subId: null, timer: null, result: null, rf: "ALL", saved: null };
+    const exShuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+    const exKey = () => STORAGE_KEY ? STORAGE_KEY + "_EXAM" : null;
+    const exSub = () => db.subjects.find(s => s.id === EX.subId) || getActiveSubject();
+    const L = i => "ABCD"[i];
+
+    function exPersist() {
+      const k = exKey(); if (!k) return;
+      try {
+        if (EX.stage === "running") localStorage.setItem(k, JSON.stringify({ cfg: EX.cfg, ids: EX.qs.map(q => q.id), optOrder: EX.optOrder, ans: EX.ans, flag: EX.flag, idx: EX.idx, end: EX.end, total: EX.total, subId: EX.subId }));
+        else localStorage.removeItem(k);
+      } catch (e) {}
+    }
+
+    function openExam() {
+      if (needSubjectFirst()) return;
+      const sub = getActiveSubject();
+      if (!sub.questions.length) { showToast("Môn này chưa có câu hỏi để thi"); return; }
+      if (EX.stage !== "running") {
+        EX.stage = "setup"; EX.saved = null;
+        try { const s = JSON.parse(localStorage.getItem(exKey()) || "null"); if (s && s.subId === sub.id) EX.saved = s; } catch (e) {}
+      }
+      room.hidden = false; document.body.style.overflow = "hidden"; exRender();
+    }
+    function exClose() { room.hidden = true; document.body.style.overflow = ""; }
+    function exRender() { ({ setup: exSetup, running: exRun, result: exResult })[EX.stage](); room.scrollTop = 0; }
+
+    /* --- Màn hình thiết lập --- */
+    function exSetup() {
+      const sub = getActiveSubject(), n = sub.questions.length;
+      const topics = [...new Set(sub.questions.map(q => q.topic || "Chung"))];
+      const c = EX.cfg || { source: "ALL", topic: "ALL", count: Math.min(40, n), minutes: Math.min(40, n), pass: 5, shuffleQ: true, shuffleOpt: true };
+      EX.cfg = c;
+      const hist = (sub.examHistory || []).slice(-5).reverse();
+      room.innerHTML = `<div class="ex-wrap">
+        <div class="ex-top"><h2>🎓 Phòng thi thử — ${escapeHtml(sub.name)}</h2><button class="btn" onclick="exClose()">✕ Đóng phòng thi</button></div>
+        ${EX.saved ? `<div class="ex-note">⏳ Bạn có bài thi đang làm dở. <button class="btn btn-primary btn-sm" onclick="exResume()">Tiếp tục thi</button><button class="btn btn-sm" onclick="exDiscard()">Bỏ bài này</button></div>` : ""}
+        <div class="q-card"><strong>Thiết lập đề thi</strong>
+          <div class="grid-2 mt-10">
+            <div class="field"><label>Nguồn câu hỏi</label><select id="exSource">
+              <option value="ALL" ${c.source === "ALL" ? "selected" : ""}>Toàn bộ ngân hàng câu hỏi</option>
+              <option value="NEW" ${c.source === "NEW" ? "selected" : ""}>Chỉ câu chưa làm</option>
+              <option value="WRONG" ${c.source === "WRONG" ? "selected" : ""}>Chỉ câu đã làm sai</option></select></div>
+            <div class="field"><label>Chuyên đề / Chương</label><select id="exTopic"><option value="ALL">Tất cả (${n} câu)</option>
+              ${topics.map(t => `<option value="${escapeHtml(t)}" ${c.topic === t ? "selected" : ""}>${escapeHtml(t)}</option>`).join("")}</select></div>
+            <div class="field"><label>Số câu hỏi (tối đa ${n})</label><input type="number" id="exCount" min="1" max="${n}" value="${c.count}" /></div>
+            <div class="field"><label>Thời gian làm bài (phút)</label><input type="number" id="exMin" min="1" max="300" value="${c.minutes}" /></div>
+            <div class="field"><label>Điểm đạt (thang 10)</label><input type="number" id="exPass" min="0" max="10" step="0.5" value="${c.pass}" /></div>
+            <div style="display:flex;flex-direction:column;gap:8px;justify-content:center">
+              <label class="ex-check"><input type="checkbox" id="exShQ" ${c.shuffleQ ? "checked" : ""}/> Trộn thứ tự câu hỏi</label>
+              <label class="ex-check"><input type="checkbox" id="exShO" ${c.shuffleOpt ? "checked" : ""}/> Trộn thứ tự đáp án</label></div>
+          </div>
+          <div class="mt-14"><button class="btn btn-primary" onclick="exStart()">▶ Bắt đầu làm bài</button></div>
+        </div>
+        <div class="q-card"><strong>Nội quy phòng thi</strong><ul class="ex-rules">
+          <li>Không hiển thị đáp án đúng trong khi làm bài; chỉ chấm điểm sau khi nộp bài hoặc hết giờ.</li>
+          <li>Hết giờ hệ thống tự động nộp bài. Có thể đánh dấu 🚩 câu cần xem lại và tự do chuyển câu.</li>
+          <li>Phím tắt: 1–4 hoặc A–D chọn đáp án, ← → chuyển câu, F đánh dấu.</li>
+          <li>Bài đang làm dở được lưu lại, tải lại trang vẫn có thể tiếp tục. Câu sai sẽ được đưa vào tab “Ôn câu sai”.</li></ul></div>
+        ${hist.length ? `<div class="q-card"><strong>Lịch sử thi gần đây</strong><table class="ex-table mt-10"><tr><th>Thời điểm</th><th>Số câu</th><th>Đúng</th><th>Điểm</th><th>Thời gian</th><th>Kết quả</th></tr>
+          ${hist.map(h => `<tr><td>${new Date(h.t).toLocaleString("vi-VN")}</td><td>${h.total}</td><td>${h.correct}</td><td><b>${h.score.toFixed(2)}</b></td><td>${Math.floor(h.used / 60)}p${String(h.used % 60).padStart(2, "0")}</td><td class="${h.passed ? "ex-pass" : "ex-fail"}">${h.passed ? "Đạt" : "Chưa đạt"}</td></tr>`).join("")}</table></div>` : ""}
+      </div>`;
+    }
+
+    function exStart() {
+      const sub = getActiveSubject(), g = id => document.getElementById(id);
+      const c = { source: g("exSource").value, topic: g("exTopic").value, count: Math.max(1, +g("exCount").value || 1), minutes: Math.max(1, +g("exMin").value || 1), pass: +g("exPass").value || 0, shuffleQ: g("exShQ").checked, shuffleOpt: g("exShO").checked };
+      EX.cfg = c;
+      let pool = sub.questions.filter(q => c.topic === "ALL" || (q.topic || "Chung") === c.topic);
+      if (c.source === "WRONG") pool = pool.filter(q => { const a = sub.progress.answers[q.id]; return a && a !== q.answer; });
+      if (c.source === "NEW") pool = pool.filter(q => !sub.progress.answers[q.id]);
+      if (!pool.length) { showToast("Không có câu hỏi nào phù hợp với thiết lập"); return; }
+      pool = exShuffle(pool).slice(0, c.count);
+      if (!c.shuffleQ) pool.sort((a, b) => sub.questions.indexOf(a) - sub.questions.indexOf(b));
+      EX.qs = pool; EX.subId = sub.id; EX.ans = {}; EX.flag = {}; EX.idx = 0;
+      EX.optOrder = {}; pool.forEach(q => EX.optOrder[q.id] = c.shuffleOpt ? exShuffle(["A", "B", "C", "D"]) : ["A", "B", "C", "D"]);
+      EX.total = c.minutes * 60; EX.end = Date.now() + EX.total * 1000;
+      EX.stage = "running"; EX.saved = null; exPersist(); exTimerStart(); exRender();
+    }
+
+    function exResume() {
+      const s = EX.saved, sub = getActiveSubject(); if (!s) return;
+      EX.cfg = s.cfg; EX.subId = s.subId; EX.qs = s.ids.map(id => sub.questions.find(q => q.id === id)).filter(Boolean);
+      EX.optOrder = s.optOrder; EX.ans = s.ans; EX.flag = s.flag; EX.idx = Math.min(s.idx, EX.qs.length - 1); EX.end = s.end; EX.total = s.total;
+      EX.stage = "running"; EX.saved = null; exTimerStart(); exRender();
+    }
+    function exDiscard() { if (confirm("Bỏ bài thi đang làm dở?")) { EX.saved = null; EX.stage = "setup"; exPersist(); exRender(); } }
+    function exTimerStart() { clearInterval(EX.timer); EX.timer = setInterval(exTick, 1000); }
+
+    /* --- Đang làm bài --- */
+    function exRun() {
+      const q = EX.qs[EX.idx], keys = EX.optOrder[q.id], a = EX.ans[q.id], sub = exSub();
+      const done = Object.keys(EX.ans).length, fl = Object.values(EX.flag).filter(Boolean).length;
+      room.innerHTML = `
+        <div class="ex-bar"><strong>🎓 ${escapeHtml(sub.name)}</strong><span class="ex-timer" id="exTimer"></span>
+          <div class="btn-group"><button class="btn btn-sm btn-danger" onclick="exAbandon()">Thoát</button><button class="btn btn-sm" onclick="exSubmit(false)">Nộp bài</button></div></div>
+        <div class="ex-wrap"><div class="workspace"><div>
+          <div class="q-card"><div class="q-top"><div style="display:flex;gap:8px;align-items:center"><strong>Câu ${EX.idx + 1} / ${EX.qs.length}</strong><span class="q-tag">${escapeHtml(q.topic || "Chung")}</span></div>
+            <button class="btn btn-sm ${EX.flag[q.id] ? "btn-warn" : ""}" onclick="exFlag()">🚩 ${EX.flag[q.id] ? "Bỏ đánh dấu" : "Đánh dấu xem lại"}</button></div>
+            <div class="q-text">${escapeHtml(q.question)}</div>
+            <div class="opts">${keys.map((k, i) => `<div class="opt ${a === k ? "selected" : ""}" onclick="exPick('${k}')"><div class="opt-key">${L(i)}</div><div>${escapeHtml(q.options[k])}</div></div>`).join("")}</div>
+            ${a ? `<div style="margin-top:10px"><button class="btn btn-sm" onclick="exPick('${a}')">Bỏ chọn câu này</button></div>` : ""}</div>
+          <div style="display:flex;justify-content:space-between"><button class="btn" ${EX.idx === 0 ? "disabled" : ""} onclick="exGo(${EX.idx - 1})">← Câu trước</button>
+            <button class="btn btn-primary" ${EX.idx === EX.qs.length - 1 ? "disabled" : ""} onclick="exGo(${EX.idx + 1})">Câu tiếp →</button></div>
+        </div>
+        <aside class="nav-panel"><strong>Bảng câu hỏi</strong>
+          <div class="stat-s" style="font-size:12px;color:var(--muted);margin-top:4px">Đã làm ${done}/${EX.qs.length} • Đánh dấu ${fl}</div>
+          <div class="nav-grid ex-grid">${EX.qs.map((x, i) => `<button class="nav-item ${EX.ans[x.id] ? "answered" : ""} ${EX.flag[x.id] ? "flag" : ""} ${i === EX.idx ? "active" : ""}" onclick="exGo(${i})">${i + 1}</button>`).join("")}</div>
+          <div class="ex-legend"><span>🟦 Đã làm</span><span>⬜ Chưa làm</span><span>🟧 Gạch cam: đánh dấu</span></div>
+          <button class="btn btn-primary" style="width:100%;justify-content:center;margin-top:12px" onclick="exSubmit(false)">Nộp bài</button></aside>
+        </div></div>`;
+      exTick();
+    }
+    function exGo(i) { if (i >= 0 && i < EX.qs.length) { EX.idx = i; exPersist(); exRender(); } }
+    function exPick(k) { const id = EX.qs[EX.idx].id; if (EX.ans[id] === k) delete EX.ans[id]; else EX.ans[id] = k; exPersist(); exRun(); }
+    function exFlag() { const id = EX.qs[EX.idx].id; EX.flag[id] = !EX.flag[id]; exPersist(); exRun(); }
+    function exAbandon() { if (confirm("Thoát sẽ HỦY bài thi đang làm và không lưu kết quả. Bạn chắc chắn?")) { clearInterval(EX.timer); EX.stage = "setup"; exPersist(); exRender(); } }
+
+    function exTick() {
+      if (EX.stage !== "running") return;
+      const left = Math.max(0, EX.end - Date.now()), el = document.getElementById("exTimer");
+      if (el) {
+        const s = Math.ceil(left / 1000), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
+        el.textContent = `⏱ ${h ? h + ":" : ""}${String(m).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+        el.className = "ex-timer" + (left <= 60000 ? " crit" : left <= 300000 ? " low" : "");
+      }
+      if (left <= 0) exSubmit(true);
+    }
+
+    /* --- Nộp bài & chấm điểm --- */
+    function exSubmit(auto) {
+      if (EX.stage !== "running") return;
+      const un = EX.qs.filter(q => !EX.ans[q.id]).length, fl = Object.values(EX.flag).filter(Boolean).length;
+      if (!auto && !confirm(`Nộp bài thi?\n• Chưa trả lời: ${un} câu\n• Đang đánh dấu xem lại: ${fl} câu\nSau khi nộp sẽ không thể sửa.`)) return;
+      clearInterval(EX.timer);
+      const sub = exSub(), c = EX.cfg;
+      let correct = 0, wrong = 0; const topics = {};
+      EX.qs.forEach(q => {
+        const a = EX.ans[q.id], t = q.topic || "Chung"; topics[t] = topics[t] || { n: 0, ok: 0 }; topics[t].n++;
+        if (a === q.answer) { correct++; topics[t].ok++; } else if (a) wrong++;
+        if (a) { sub.progress.answers[q.id] = a; sub.progress.graded[q.id] = true; }
+      });
+      const total = EX.qs.length, score = correct / total * 10, used = Math.min(EX.total, Math.round(EX.total - (EX.end - Date.now()) / 1000));
+      EX.result = { correct, wrong, blank: total - correct - wrong, total, score, used, topics, passed: score >= c.pass, pass: c.pass, auto };
+      sub.examHistory = [...(sub.examHistory || []), { t: Date.now(), total, correct, score, used, passed: score >= c.pass }].slice(-30);
+      EX.stage = "result"; EX.rf = "ALL"; exPersist(); saveDb(); render();
+      if (auto) showToast("Hết giờ — hệ thống đã tự động nộp bài");
+      exRender();
+    }
+
+    /* --- Kết quả & xem lại bài --- */
+    function exResult() {
+      const r = EX.result, sub = exSub();
+      const rows = EX.qs.map((q, i) => ({ q, i, a: EX.ans[q.id], f: EX.flag[q.id] }));
+      const show = rows.filter(x => EX.rf === "ALL" || (EX.rf === "WRONG" && x.a && x.a !== x.q.answer) || (EX.rf === "BLANK" && !x.a) || (EX.rf === "FLAG" && x.f));
+      room.innerHTML = `<div class="ex-wrap">
+        <div class="ex-top"><h2>Kết quả bài thi — ${escapeHtml(sub.name)}</h2><button class="btn" onclick="exClose()">✕ Đóng</button></div>
+        <div class="q-card" style="text-align:center">
+          <div class="ex-score ${r.passed ? "ex-pass" : "ex-fail"}">${r.score.toFixed(2)}<span style="font-size:22px;color:var(--muted)"> / 10</span></div>
+          <div style="font-weight:800;margin:8px 0" class="${r.passed ? "ex-pass" : "ex-fail"}">${r.passed ? "✔ ĐẠT" : "✘ CHƯA ĐẠT"} (điểm đạt ${r.pass})${r.auto ? " • Hết giờ tự nộp" : ""}</div>
+          <div class="stats" style="margin:14px 0 0"><div class="stat ok"><div class="stat-k">Đúng</div><div class="stat-v">${r.correct}</div></div><div class="stat err"><div class="stat-k">Sai</div><div class="stat-v">${r.wrong}</div></div>
+            <div class="stat warn"><div class="stat-k">Bỏ trống</div><div class="stat-v">${r.blank}</div></div><div class="stat"><div class="stat-k">Thời gian</div><div class="stat-v">${Math.floor(r.used / 60)}p${String(r.used % 60).padStart(2, "0")}</div><div class="stat-s">/ ${Math.round(EX.total / 60)} phút</div></div></div>
+          <div class="btn-group" style="justify-content:center;margin-top:14px"><button class="btn btn-primary" onclick="EX.stage='setup';exRender()">🔁 Thi lại</button>
+            <button class="btn" onclick="exReviewWrong()">Ôn lại câu sai</button></div></div>
+        <div class="q-card"><strong>Phân tích theo chuyên đề</strong><table class="ex-table mt-10"><tr><th>Chuyên đề</th><th>Đúng / Tổng</th><th>Tỷ lệ</th></tr>
+          ${Object.entries(r.topics).map(([t, v]) => `<tr><td>${escapeHtml(t)}</td><td>${v.ok} / ${v.n}</td><td><b class="${v.ok / v.n >= .5 ? "ex-pass" : "ex-fail"}">${Math.round(v.ok / v.n * 100)}%</b></td></tr>`).join("")}</table></div>
+        <div class="btn-group" style="margin-bottom:12px">${[["ALL", "Tất cả"], ["WRONG", "Câu sai"], ["BLANK", "Bỏ trống"], ["FLAG", "Đã đánh dấu"]].map(([k, t]) => `<button class="btn btn-sm ${EX.rf === k ? "btn-primary" : ""}" onclick="EX.rf='${k}';exResult()">${t}</button>`).join("")}</div>
+        ${show.map(({ q, i, a }) => { const keys = EX.optOrder[q.id], ok = a === q.answer;
+          return `<div class="q-card"><div class="q-top"><div style="display:flex;gap:8px;align-items:center"><strong>Câu ${i + 1}</strong><span class="q-tag">${escapeHtml(q.topic || "Chung")}</span></div><b class="${ok ? "ex-pass" : "ex-fail"}">${ok ? "Đúng" : a ? "Sai" : "Bỏ trống"}</b></div>
+            <div class="q-text">${escapeHtml(q.question)}</div><div class="opts">${keys.map((k, j) => `<div class="opt ${k === q.answer ? "correct" : a === k ? "wrong" : ""}"><div class="opt-key">${L(j)}</div><div>${escapeHtml(q.options[k])}</div></div>`).join("")}</div>
+            ${q.explanation ? `<div class="exp">${escapeHtml(q.explanation)}</div>` : ""}</div>`; }).join("") || `<div class="q-card" style="text-align:center;color:var(--muted)">Không có câu nào trong mục này.</div>`}
+      </div>`;
+    }
+    function exReviewWrong() {
+      const sub = exSub(); sub.progress.mode = "WRONG_ONLY"; sub.progress.currentIdx = 0; saveDb(); exClose(); render();
+    }
+
+    /* --- Phím tắt (phòng thi + luyện tập) --- */
+    document.addEventListener("keydown", e => {
+      if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (document.querySelector(".modal-backdrop.open")) return;
+      const n = /^[1-4]$/.test(e.key) ? +e.key - 1 : /^[a-dA-D]$/.test(e.key) ? "abcd".indexOf(e.key.toLowerCase()) : -1;
+      if (!room.hidden && EX.stage === "running") {
+        if (n >= 0) exPick(EX.optOrder[EX.qs[EX.idx].id][n]);
+        else if (e.key === "ArrowRight") exGo(EX.idx + 1);
+        else if (e.key === "ArrowLeft") exGo(EX.idx - 1);
+        else if (/^f$/i.test(e.key)) exFlag();
+        return;
+      }
+      if (!room.hidden) return;
+      const sub = getActiveSubject();
+      if (!sub.questions.length || !sub.progress || sub.progress.view !== "SINGLE" || sub.progress.mode === "FLASHCARD") return;
+      if (e.key === "ArrowRight") stepQ(1);
+      else if (e.key === "ArrowLeft") stepQ(-1);
+      else if (n >= 0) { const q = getFilteredQuestions(sub)[sub.progress.currentIdx]; if (q) chooseAnswer(q.id, getOptionKeys(sub, q)[n]); }
+    });
+    window.addEventListener("beforeunload", e => { if (EX.stage === "running") { e.preventDefault(); e.returnValue = ""; } });
+
+    /* --- Nút sao lưu gọn (xổ ra 2 chức năng) --- */
+    document.getElementById("btnBackupToggle").addEventListener("click", () => {
+      const pop = document.getElementById("backupPop"); pop.hidden = !pop.hidden;
+      document.getElementById("backupCaret").textContent = pop.hidden ? "▾" : "▴";
+    });
   </script>
 
   <script type="module">
