@@ -488,7 +488,10 @@
             <button class="btn" id="btnShuffleQ">🔀 Đảo câu: Tắt</button>
             <button class="btn" id="btnShuffleOpt">🔀 Đảo đáp án: Tắt</button>
           </div>
-          <button class="btn btn-danger" id="btnResetSubject">Làm lại môn này</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-danger" id="btnResetSubject">Làm lại môn này</button>
+            <button class="btn btn-danger" id="btnDeleteSubject">Xóa môn này</button>
+          </div>
         </div>
       </div>
 
@@ -639,8 +642,13 @@
           }
         }
       });
+      const tombS = new Set([...(local && local.tomb && local.tomb.s || []), ...(cloud.tomb && cloud.tomb.s || [])]);
+      const tombQ = new Set([...(local && local.tomb && local.tomb.q || []), ...(cloud.tomb && cloud.tomb.q || [])]);
+      out.tomb = { s: [...tombS], q: [...tombQ] };
+      out.subjects = out.subjects.filter(s => !tombS.has(s.id));
+      out.subjects.forEach(s => { s.questions = (s.questions || []).filter(q => !tombQ.has(s.id + ":" + q.id)); });
       if (!out.subjects.some(s => s.id === out.activeSubjectId)) {
-        out.activeSubjectId = (local && local.activeSubjectId) || out.subjects[0].id;
+        out.activeSubjectId = out.subjects[0] ? out.subjects[0].id : "";
       }
       if (typeof out.dark !== "boolean" && local) out.dark = !!local.dark;
       return out;
@@ -677,7 +685,7 @@
 
     window.getStudyHubDb = () => db;
     window.setStudyHubDbFromCloud = (cloudDb) => {
-      if (cloudDb && Array.isArray(cloudDb.subjects) && cloudDb.subjects.length) {
+      if (cloudDb && Array.isArray(cloudDb.subjects)) {
         backupLocalDb(db);
         db = mergeStudyHubDb(db, cloudDb);
         orderMap = {};
@@ -690,109 +698,18 @@
       }
     };
 
+    // Tài khoản mới: không có môn học / câu hỏi nào, chỉ có giao diện trống
     const DEFAULT_DATA = {
       dark: false,
-      activeSubjectId: "cmktc1",
-      subjects: [
-        {
-          id: "cmktc1",
-          name: "Chuẩn mực Kế toán công 1",
-          desc: "Bộ đề mẫu IPSAS — Hàng tồn kho, Thuê tài sản, BĐS đầu tư, TSCĐHH, TSCĐVH",
-          questions: [
-            {
-              id: "q1",
-              topic: "IPSAS 17 — TSCĐHH",
-              question: "Trong trường hợp nào thì thặng dư chênh lệch đánh giá tăng TSCĐHH phát sinh nếu đơn vị sử dụng mô hình đánh giá lại đối với TSCĐHH?",
-              options: {
-                A: "Giá trị còn lại của TSCĐHH = Giá trị hợp lý của nó.",
-                B: "Không trường hợp nào trên đây đúng.",
-                C: "Giá trị còn lại của TSCĐHH > Giá trị hợp lý của nó.",
-                D: "Giá trị còn lại của TSCĐHH < Giá trị hợp lý của nó."
-              },
-              answer: "D",
-              explanation: "Khi Giá trị hợp lý lớn hơn Giá trị còn lại (GTCL < GTHL), phần chênh lệch tăng ghi nhận vào thặng dư đánh giá lại."
-            },
-            {
-              id: "q2",
-              topic: "IPSAS 17 — TSCĐHH",
-              question: "Đơn vị ABC mua máy móc theo phương thức trả chậm, thanh toán mỗi năm 50.000.000 trong 5 năm. Nguyên giá của số máy móc này là:",
-              options: {
-                A: "250.000.000",
-                B: "Tổng giá trị hiện tại (PV) của các khoản thanh toán hàng năm",
-                C: "250.000.000 cộng thêm chi phí tiền lãi khoản tín dụng chưa thanh toán",
-                D: "50.000.000"
-              },
-              answer: "B",
-              explanation: "Mua trả chậm vượt quá thời hạn tín dụng thông thường thì nguyên giá tính theo giá mua trả tiền ngay tương đương (giá trị hiện tại PV của các khoản thanh toán)."
-            },
-            {
-              id: "q3",
-              topic: "IPSAS 16 — BĐS đầu tư",
-              question: "Đơn vị công chuyển tòa nhà đang là hàng tồn kho (giá gốc 80.000) sang BĐS đầu tư cho thuê hoạt động (giá hợp lý 120.000) theo mô hình giá hợp lý. Chênh lệch đánh giá lại là:",
-              options: {
-                A: "100.000",
-                B: "Không đáp án nào đúng",
-                C: "40.000",
-                D: "120.000"
-              },
-              answer: "C",
-              explanation: "Chênh lệch = 120.000 - 80.000 = 40.000."
-            },
-            {
-              id: "q4",
-              topic: "IPSAS 31 — TSCĐVH",
-              question: "Nhận định nào đúng về chi phí nghiên cứu và triển khai theo IPSAS 31?",
-              options: {
-                A: "Đơn vị có thể tùy chọn vốn hóa chi phí triển khai khi đủ điều kiện",
-                B: "Chi phí nghiên cứu tính hết vào chi phí trong kỳ khi phát sinh",
-                C: "Chi phí triển khai phải khấu hao tối đa không quá 5 năm",
-                D: "Chi phí nghiên cứu trình bày ở phần TSCĐ vô hình"
-              },
-              answer: "B",
-              explanation: "Chi phí nghiên cứu luôn ghi nhận vào chi phí trong kỳ khi phát sinh; chi phí triển khai thỏa đủ điều kiện thì BẮT BUỘC vốn hóa."
-            }
-          ],
-          progress: {
-            answers: {},
-            graded: {},
-            mode: "PRACTICE",
-            view: "SINGLE",
-            shuffleQ: false,
-            shuffleOpt: false,
-            currentIdx: 0
-          }
-        },
-        {
-          id: "tin_hoc",
-          name: "Tin học ứng dụng",
-          desc: "Tạo thêm câu hỏi hoặc nạp file .json của riêng bạn cho môn này",
-          questions: [
-            {
-              id: "th1",
-              topic: "Chương 1 — Cơ bản",
-              question: "Ưu điểm chính của việc lưu dữ liệu ôn thi bằng file JSON là gì?",
-              options: {
-                A: "Chỉ mở được bằng phần mềm trả phí đắt tiền",
-                B: "Dễ đọc, nhẹ và dễ chuyển file giữa máy tính và điện thoại",
-                C: "Tự động xóa dữ liệu sau 24 giờ",
-                D: "Không thể chỉnh sửa nội dung câu hỏi"
-              },
-              answer: "B",
-              explanation: "JSON là định dạng văn bản gọn nhẹ, dễ xuất/nhập giữa nhiều thiết bị."
-            }
-          ],
-          progress: {
-            answers: {},
-            graded: {},
-            mode: "PRACTICE",
-            view: "SINGLE",
-            shuffleQ: false,
-            shuffleOpt: false,
-            currentIdx: 0
-          }
-        }
-      ]
+      activeSubjectId: "",
+      subjects: [],
+      tomb: { s: [], q: [] }
     };
+    const EMPTY_ID = "__empty__";
+
+    function ensureTomb() {
+      if (!db.tomb || !Array.isArray(db.tomb.s) || !Array.isArray(db.tomb.q)) db.tomb = { s: [], q: [] };
+    }
 
     let db = loadDb();
     let orderMap = {};
@@ -806,7 +723,7 @@
         const raw = localStorage.getItem(STORAGE_KEY);
         if (!raw) return cloneDefaultData();
         const parsed = JSON.parse(raw);
-        if (!parsed.subjects || !parsed.subjects.length) return cloneDefaultData();
+        if (!parsed || !Array.isArray(parsed.subjects)) return cloneDefaultData();
         return parsed;
       } catch {
         return cloneDefaultData();
@@ -828,7 +745,15 @@
     }
 
     function getActiveSubject() {
-      return db.subjects.find(s => s.id === db.activeSubjectId) || db.subjects[0];
+      const found = db.subjects.find(s => s.id === db.activeSubjectId) || db.subjects[0];
+      if (found) return found;
+      return {
+        id: EMPTY_ID,
+        name: "Chưa có môn học",
+        desc: "Bấm “+ Thêm môn học mới” ở thanh bên để bắt đầu.",
+        questions: [],
+        progress: { answers: {}, graded: {}, mode: "PRACTICE", view: "SINGLE", shuffleQ: false, shuffleOpt: false, currentIdx: 0 }
+      };
     }
 
     function ensureProgress(sub) {
@@ -1033,7 +958,7 @@
       applyTheme();
       const sub = getActiveSubject();
       ensureProgress(sub);
-      db.activeSubjectId = sub.id;
+      db.activeSubjectId = sub.id === EMPTY_ID ? "" : sub.id;
       persistDb();
 
       document.getElementById("subjectTitle").textContent = sub.name;
@@ -1146,6 +1071,8 @@
     function deleteQuestion(qId) {
       if (!confirm("Xóa câu hỏi này khỏi môn học?")) return;
       const sub = getActiveSubject();
+      ensureTomb();
+      db.tomb.q.push(sub.id + ":" + qId);
       sub.questions = sub.questions.filter(q => q.id !== qId);
       delete sub.progress.answers[qId];
       delete sub.progress.graded[qId];
@@ -1207,7 +1134,23 @@
       render();
     });
 
+    document.getElementById("btnDeleteSubject").addEventListener("click", () => {
+      const sub = getActiveSubject();
+      if (!sub || sub.id === EMPTY_ID) return;
+      if (!confirm(`Xóa hẳn môn "${sub.name}" cùng ${sub.questions.length} câu hỏi và toàn bộ tiến độ? Không thể hoàn tác.`)) return;
+      ensureTomb();
+      db.tomb.s.push(sub.id);
+      db.subjects = db.subjects.filter(x => x.id !== sub.id);
+      db.activeSubjectId = db.subjects[0] ? db.subjects[0].id : "";
+      orderMap = {};
+      optOrderMap = {};
+      saveDb();
+      render();
+      showToast("Đã xóa môn học");
+    });
+
     document.getElementById("btnResetSubject").addEventListener("click", () => {
+      if (getActiveSubject().id === EMPTY_ID) return;
       if (!confirm("Xóa toàn bộ đáp án và điểm đã lưu của môn này?")) return;
       const sub = getActiveSubject();
       sub.progress.answers = {};
@@ -1240,7 +1183,13 @@
     });
 
     // Add single question
-    document.getElementById("btnOpenAddQ").addEventListener("click", () => openModal("modalAddQ"));
+    function needSubjectFirst() {
+      if (getActiveSubject().id !== EMPTY_ID) return false;
+      showToast("Hãy thêm môn học trước");
+      openModal("modalSubject");
+      return true;
+    }
+    document.getElementById("btnOpenAddQ").addEventListener("click", () => { if (!needSubjectFirst()) openModal("modalAddQ"); });
     document.getElementById("btnSaveQuestion").addEventListener("click", () => {
       const topic = document.getElementById("qTopicInput").value.trim() || "Chung";
       const question = document.getElementById("qTextInput").value.trim();
@@ -1269,7 +1218,7 @@
     });
 
     // Bulk import JSON
-    document.getElementById("btnOpenBulkImport").addEventListener("click", () => openModal("modalBulkImport"));
+    document.getElementById("btnOpenBulkImport").addEventListener("click", () => { if (!needSubjectFirst()) openModal("modalBulkImport"); });
     document.getElementById("bulkJsonFile").addEventListener("change", e => {
       const file = e.target.files[0];
       if (!file) return;
@@ -1345,6 +1294,7 @@
           const imported = JSON.parse(ev.target.result);
           if (!imported.subjects || !Array.isArray(imported.subjects)) throw new Error("File không đúng định dạng sao lưu.");
           db = imported;
+          ensureTomb();
           orderMap = {};
           optOrderMap = {};
           saveDb();
