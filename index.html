@@ -25,6 +25,17 @@
       --radius: 8px;
     }
 
+    /* Màn hình khóa / đăng nhập */
+    .auth-gate { display: none; position: fixed; inset: 0; z-index: 9999; background: var(--bg); align-items: center; justify-content: center; padding: 20px; }
+    body.locked .auth-gate { display: flex; }
+    body.locked > *:not(.auth-gate):not(script) { display: none !important; }
+    .auth-card { width: 100%; max-width: 400px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 32px 26px; text-align: center; box-shadow: 0 10px 30px rgba(15,23,42,.12); }
+    .auth-card h1 { font-size: 24px; font-weight: 800; color: var(--navy); margin-bottom: 4px; }
+    .auth-card p { color: var(--muted); font-size: 14px; margin-bottom: 20px; }
+    .auth-card .btn { width: 100%; justify-content: center; padding: 12px 16px; font-size: 15px; }
+    .auth-note { margin-top: 16px; font-size: 12px; color: var(--muted); }
+    .auth-msg { margin-top: 12px; font-size: 13px; color: var(--muted); min-height: 18px; }
+
     body.dark {
       --bg: #0b1120;
       --surface: #111827;
@@ -329,7 +340,16 @@
     }
   </style>
 </head>
-<body>
+<body class="locked">
+  <div class="auth-gate" id="authGate">
+    <div class="auth-card">
+      <h1>STUDY HUB</h1>
+      <p>Đăng nhập bằng Gmail của bạn để xem và làm bài theo dữ liệu riêng của bạn.</p>
+      <button class="btn btn-primary" id="btnGateLogin">Đăng nhập với Google</button>
+      <div class="auth-msg" id="gateMsg"></div>
+      <div class="auth-note">Nếu mở từ Zalo/Facebook/Messenger không đăng nhập được, hãy chọn "Mở bằng Chrome/Safari".</div>
+    </div>
+  </div>
   <div class="mobile-bar">
     <button class="btn btn-sm" id="btnMenuToggle">☰ Menu</button>
     <strong id="mobileSubjectName" style="font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Chuẩn mực Kế toán công 1</strong>
@@ -582,7 +602,13 @@
   <div class="toast" id="toast"></div>
 
   <script>
-    const STORAGE_KEY = "PERSONAL_EXAM_HUB_V1";
+    const LEGACY_KEY = "PERSONAL_EXAM_HUB_V1";   // khóa cũ dùng chung (bản trước)
+    let STORAGE_KEY = null;                       // khóa riêng theo tài khoản, chỉ có sau khi đăng nhập
+
+    function persistDb() {
+      if (!STORAGE_KEY) return; // chưa đăng nhập thì không lưu gì
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); } catch (e) { console.warn(e); }
+    }
 
     function cloneDefaultData() {
       return JSON.parse(JSON.stringify(DEFAULT_DATA));
@@ -623,12 +649,31 @@
     // Sao lưu bản trên máy trước khi áp dụng dữ liệu cloud (giữ tối đa 5 bản gần nhất)
     function backupLocalDb(localDb) {
       try {
-        if (!countQuestions(localDb)) return;
+        if (!STORAGE_KEY || !countQuestions(localDb)) return;
         localStorage.setItem(STORAGE_KEY + "_BACKUP_" + Date.now(), JSON.stringify(localDb));
         const keys = Object.keys(localStorage).filter(k => k.startsWith(STORAGE_KEY + "_BACKUP_")).sort();
         keys.slice(0, Math.max(0, keys.length - 5)).forEach(k => localStorage.removeItem(k));
       } catch (e) { console.warn("Không tạo được bản sao lưu cục bộ", e); }
     }
+
+    // Gọi khi đăng nhập: chuyển sang kho dữ liệu riêng của tài khoản đó
+    window.studyHubSetUser = (uid) => {
+      STORAGE_KEY = LEGACY_KEY + "_u_" + uid;
+      if (!localStorage.getItem(STORAGE_KEY)) {
+        // Dữ liệu cũ dùng chung: tài khoản ĐẦU TIÊN đăng nhập trên trình duyệt này sẽ nhận (không mất dữ liệu cũ)
+        const legacy = localStorage.getItem(LEGACY_KEY);
+        if (legacy && !localStorage.getItem(LEGACY_KEY + "_CLAIMED")) {
+          localStorage.setItem(STORAGE_KEY, legacy);
+          localStorage.setItem(LEGACY_KEY + "_CLAIMED", uid);
+          localStorage.setItem(LEGACY_KEY + "_LEGACY_BACKUP", legacy);
+        }
+      }
+      db = loadDb();
+      orderMap = {};
+      optOrderMap = {};
+      persistDb();
+      if (typeof render === "function") render();
+    };
 
     window.getStudyHubDb = () => db;
     window.setStudyHubDbFromCloud = (cloudDb) => {
@@ -637,7 +682,7 @@
         db = mergeStudyHubDb(db, cloudDb);
         orderMap = {};
         optOrderMap = {};
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+        persistDb();
         if (typeof render === "function") render();
         if (typeof showToast === "function") {
           showToast("Đã đồng bộ dữ liệu môn học, câu hỏi & tiến độ từ Firebase");
@@ -757,6 +802,7 @@
 
     function loadDb() {
       try {
+        if (!STORAGE_KEY) return cloneDefaultData();
         const raw = localStorage.getItem(STORAGE_KEY);
         if (!raw) return cloneDefaultData();
         const parsed = JSON.parse(raw);
@@ -768,7 +814,7 @@
     }
 
     function saveDb(syncCloud = true) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+      persistDb();
       if (syncCloud && window.firebaseSaveStudyHub) window.firebaseSaveStudyHub(db);
     }
 
@@ -988,7 +1034,7 @@
       const sub = getActiveSubject();
       ensureProgress(sub);
       db.activeSubjectId = sub.id;
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+      persistDb();
 
       document.getElementById("subjectTitle").textContent = sub.name;
       document.getElementById("mobileSubjectName").textContent = sub.name;
@@ -1347,6 +1393,8 @@
     const forceSyncBtn = document.getElementById("btnForceSyncNow");
     const mobileLoginBtn = document.getElementById("btnMobileGoogleLogin");
     const mobileLogoutBtn = document.getElementById("btnMobileGoogleLogout");
+    const gateBtn = document.getElementById("btnGateLogin");
+    const gateMsg = document.getElementById("gateMsg");
 
     const loggedOutView = document.getElementById("googleLoggedOutView");
     const loggedInView = document.getElementById("googleLoggedInView");
@@ -1390,6 +1438,7 @@
     async function handleGoogleSignIn() {
       loginBtn.disabled = true;
       mobileLoginBtn.disabled = true;
+      gateBtn.disabled = true;
       try {
         await signInWithPopup(auth, provider);
       } catch (error) {
@@ -1398,19 +1447,24 @@
       } finally {
         loginBtn.disabled = false;
         mobileLoginBtn.disabled = false;
+        gateBtn.disabled = false;
       }
     }
 
     async function handleGoogleSignOut() {
       try {
         clearTimeout(saveTimer);
+        // Đẩy nốt thay đổi chưa lưu trước khi thoát
+        try { if (activeUid && typeof window.getStudyHubDb === "function") await writeCloudNow(window.getStudyHubDb()); } catch (e) { console.warn(e); }
         await signOut(auth);
+        location.reload(); // xóa sạch dữ liệu đang hiển thị trong bộ nhớ
       } catch (error) {
         console.error(error);
         alert("Đăng xuất không thành công: " + error.message);
       }
     }
 
+    gateBtn.addEventListener("click", handleGoogleSignIn);
     loginBtn.addEventListener("click", handleGoogleSignIn);
     mobileLoginBtn.addEventListener("click", handleGoogleSignIn);
     logoutBtn.addEventListener("click", handleGoogleSignOut);
@@ -1452,6 +1506,8 @@
       mobileLogoutBtn.style.display = user ? "inline-flex" : "none";
 
       if (!user) {
+        document.body.classList.add("locked");
+        gateMsg.textContent = "";
         setBadge("Chưa đăng nhập", "");
         userNameEl.textContent = "";
         userEmailEl.textContent = "";
@@ -1467,6 +1523,8 @@
 
       try {
         if (!(await waitForBridge())) throw new Error("BRIDGE_MISSING");
+        window.studyHubSetUser(user.uid);            // nạp dữ liệu RIÊNG của tài khoản này
+        document.body.classList.remove("locked");    // mở khóa giao diện
         const ref = doc(firestore, "users", user.uid);
         const snapshot = await getDoc(ref);
         if (snapshot.exists() && snapshot.data()?.studyHub) {
@@ -1480,6 +1538,7 @@
       } catch (error) {
         console.error(error);
         if (error.message === "BRIDGE_MISSING") {
+          gateMsg.textContent = "Trang đang chạy bản cũ — hãy tải lại trang.";
           setBadge("Cần tải lại", "err");
           statusEl.textContent = "Trang đang chạy bản cũ — hãy tải lại trang";
           alert("Trang đang chạy bản mã cũ (bị lưu cache). Hãy tải lại trang (Ctrl+F5 trên máy tính, hoặc đóng hẳn tab rồi mở lại trên điện thoại). Dữ liệu của bạn chưa bị thay đổi.");
