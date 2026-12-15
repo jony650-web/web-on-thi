@@ -282,7 +282,7 @@
       <div class="brand">
         <div>
           <div class="brand-title">STUDY HUB</div>
-          <div class="brand-sub">Ôn thi đa môn • Đồng bộ JSON</div>
+          <div class="brand-sub">Ôn thi đa môn • Firebase Cloud</div>
         </div>
         <button class="btn" id="btnThemeDesktop" title="Đổi giao diện Sáng/Tối">🌓</button>
       </div>
@@ -308,7 +308,10 @@
           <h1 class="page-title" id="subjectTitle">Chuẩn mực Kế toán công 1</h1>
           <p class="page-desc" id="subjectDesc">Ngân hàng câu hỏi 4 đáp án (1 đáp án đúng) • Tự động lưu tiến độ trên trình duyệt</p>
         </div>
-        <div class="btn-group">
+        <div class="btn-group" style="align-items:center">
+          <span id="authStatus" style="font-size:12px;color:var(--muted);max-width:220px">Chưa đăng nhập</span>
+          <button class="btn" id="btnGoogleLogin">Đăng nhập Google</button>
+          <button class="btn" id="btnGoogleLogout" style="display:none">Đăng xuất</button>
           <button class="btn btn-primary" id="btnOpenAddQ">+ Tạo câu hỏi</button>
           <button class="btn" id="btnOpenBulkImport">📥 Nạp tài liệu có sẵn</button>
         </div>
@@ -494,6 +497,15 @@
   <script>
     const STORAGE_KEY = "PERSONAL_EXAM_HUB_V1";
 
+    // Bridge cho Firebase module: dữ liệu hiện hành và nạp dữ liệu cloud.
+    window.getStudyHubDb = () => db;
+    window.setStudyHubDbFromCloud = (cloudDb) => {
+      if (cloudDb && Array.isArray(cloudDb.subjects) && cloudDb.subjects.length) {
+        db = cloudDb; orderMap = {}; optOrderMap = {}; saveDb(false); render();
+        showToast("Đã tải dữ liệu ôn thi từ Firebase");
+      }
+    };
+
     const DEFAULT_DATA = {
       dark: false,
       activeSubjectId: "cmktc1",
@@ -616,8 +628,9 @@
       }
     }
 
-    function saveDb() {
+    function saveDb(syncCloud = true) {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+      if (syncCloud && window.firebaseSaveStudyHub) window.firebaseSaveStudyHub(db);
     }
 
     function showToast(msg) {
@@ -1171,5 +1184,76 @@
 
     render();
   </script>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyD-zaGzwnQJexi9X3ZKCwUIY1Ph0lvgaz8",
+      authDomain: "web-on-thi-fdd5e.firebaseapp.com",
+      projectId: "web-on-thi-fdd5e",
+      storageBucket: "web-on-thi-fdd5e.firebasestorage.app",
+      messagingSenderId: "186369481470",
+      appId: "1:186369481470:web:147c47e4e72d77192b63af"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const firestore = getFirestore(app);
+    const provider = new GoogleAuthProvider();
+    const loginBtn = document.getElementById("btnGoogleLogin");
+    const logoutBtn = document.getElementById("btnGoogleLogout");
+    const statusEl = document.getElementById("authStatus");
+    let activeUid = null;
+    let saveTimer = null;
+    let loadingCloud = false;
+
+    loginBtn.addEventListener("click", async () => {
+      loginBtn.disabled = true;
+      try { await signInWithPopup(auth, provider); }
+      catch (error) { console.error(error); alert("Không đăng nhập được Google: " + (error.message || error.code)); }
+      finally { loginBtn.disabled = false; }
+    });
+    logoutBtn.addEventListener("click", async () => {
+      try { await signOut(auth); }
+      catch (error) { console.error(error); alert("Đăng xuất không thành công: " + error.message); }
+    });
+
+    window.firebaseSaveStudyHub = (data) => {
+      if (!activeUid || loadingCloud) return;
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(async () => {
+        try { await setDoc(doc(firestore, "users", activeUid), { studyHub: data, updatedAt: new Date().toISOString() }, { merge: true });
+          statusEl.textContent = (auth.currentUser?.displayName || auth.currentUser?.email || "Tài khoản Google") + " • Đã đồng bộ";
+        } catch (error) { console.error(error); statusEl.textContent = "Lỗi đồng bộ cloud — dữ liệu vẫn lưu trên máy"; }
+      }, 700);
+    };
+
+    onAuthStateChanged(auth, async (user) => {
+      activeUid = user?.uid || null;
+      loginBtn.style.display = user ? "none" : "inline-flex";
+      logoutBtn.style.display = user ? "inline-flex" : "none";
+      if (!user) { statusEl.textContent = "Chưa đăng nhập • Lưu trên trình duyệt"; return; }
+      statusEl.textContent = "Đang tải dữ liệu cloud…";
+      loadingCloud = true;
+      try {
+        const ref = doc(firestore, "users", user.uid);
+        const snapshot = await getDoc(ref);
+        if (snapshot.exists() && snapshot.data()?.studyHub) {
+          window.setStudyHubDbFromCloud(snapshot.data().studyHub);
+        } else {
+          await setDoc(ref, { studyHub: window.getStudyHubDb(), updatedAt: new Date().toISOString() }, { merge: true });
+          statusEl.textContent = "Đã đưa dữ liệu hiện tại lên cloud";
+        }
+        statusEl.textContent = (user.displayName || user.email || "Tài khoản Google") + " • Đã đồng bộ";
+      } catch (error) {
+        console.error(error); statusEl.textContent = "Không tải được cloud — kiểm tra Firestore Rules";
+        alert("Đăng nhập thành công nhưng không truy cập được Firestore. Hãy kiểm tra Rules và quyền truy cập.\n" + error.message);
+      } finally { loadingCloud = false; }
+    });
+  </script>
+
 </body>
 </html>
