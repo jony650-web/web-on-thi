@@ -353,7 +353,7 @@
       <!-- GÓC TRÊN BÊN TRÁI: TÀI KHOẢN GOOGLE & TỰ ĐỘNG ĐỒNG BỘ FIREBASE -->
       <section class="google-box" id="googleSyncBox">
         <div class="google-box-head">
-          <span class="google-box-title">Tài khoản & Đồng bộ</span>
+          <span class="google-box-title">Tài khoản &amp; Đồng bộ</span>
           <span class="sync-badge" id="syncBadge">Chưa đăng nhập</span>
         </div>
 
@@ -464,7 +464,7 @@
 
         <div class="btn-row">
           <div class="btn-group">
-            <button class="btn btn-primary" id="btnGrade">Kiểm tra & Chấm điểm</button>
+            <button class="btn btn-primary" id="btnGrade">Kiểm tra &amp; Chấm điểm</button>
             <button class="btn" id="btnShuffleQ">🔀 Đảo câu: Tắt</button>
             <button class="btn" id="btnShuffleOpt">🔀 Đảo đáp án: Tắt</button>
           </div>
@@ -547,7 +547,7 @@
     </div>
   </div>
 
-  <!-- Modal Nạp tài liệu có sẵn (JSON hoặc mẫu văn bản nhanh) -->
+  <!-- Modal Nạp tài liệu có sẵn -->
   <div class="modal-backdrop" id="modalBulkImport">
     <div class="modal">
       <div class="modal-head">
@@ -584,12 +584,22 @@
   <script>
     const STORAGE_KEY = "PERSONAL_EXAM_HUB_V1";
 
-    // Bridge cho Firebase module: dữ liệu hiện hành và nạp dữ liệu cloud.
+    function cloneDefaultData() {
+      return JSON.parse(JSON.stringify(DEFAULT_DATA));
+    }
+
+    // Bridge cho Firebase module (khai báo sớm để luôn sẵn sàng trên mọi trình duyệt)
     window.getStudyHubDb = () => db;
     window.setStudyHubDbFromCloud = (cloudDb) => {
       if (cloudDb && Array.isArray(cloudDb.subjects) && cloudDb.subjects.length) {
-        db = cloudDb; orderMap = {}; optOrderMap = {}; saveDb(false); render();
-        showToast("Đã đồng bộ dữ liệu môn học, câu hỏi & tiến độ từ Firebase");
+        db = cloudDb;
+        orderMap = {};
+        optOrderMap = {};
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+        if (typeof render === "function") render();
+        if (typeof showToast === "function") {
+          showToast("Đã đồng bộ dữ liệu môn học, câu hỏi & tiến độ từ Firebase");
+        }
       }
     };
 
@@ -706,12 +716,12 @@
     function loadDb() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
-        if (!raw) return structuredClone(DEFAULT_DATA);
+        if (!raw) return cloneDefaultData();
         const parsed = JSON.parse(raw);
-        if (!parsed.subjects || !parsed.subjects.length) return structuredClone(DEFAULT_DATA);
+        if (!parsed.subjects || !parsed.subjects.length) return cloneDefaultData();
         return parsed;
       } catch {
-        return structuredClone(DEFAULT_DATA);
+        return cloneDefaultData();
       }
     }
 
@@ -722,6 +732,7 @@
 
     function showToast(msg) {
       const el = document.getElementById("toast");
+      if (!el) return;
       el.textContent = msg;
       el.classList.add("show");
       clearTimeout(window._toastTimer);
@@ -827,10 +838,10 @@
 
     function escapeHtml(str) {
       return String(str || "")
-        .replace(/&/g, "&")
-        .replace(/</g, "<")
-        .replace(/>/g, ">")
-        .replace(/"/g, """);
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
     }
 
     function renderSidebar(sub) {
@@ -1358,7 +1369,7 @@
       if (!activeUid) return;
       try {
         await writeCloudNow(window.getStudyHubDb());
-        window.showToast?.("Đã đồng bộ lên Firebase");
+        if (typeof window.showToast === "function") window.showToast("Đã đồng bộ lên Firebase");
       } catch (error) {
         console.error(error);
         setBadge("Lỗi", "err");
@@ -1407,7 +1418,9 @@
         const ref = doc(firestore, "users", user.uid);
         const snapshot = await getDoc(ref);
         if (snapshot.exists() && snapshot.data()?.studyHub) {
-          window.setStudyHubDbFromCloud(snapshot.data().studyHub);
+          if (typeof window.setStudyHubDbFromCloud === "function") {
+            window.setStudyHubDbFromCloud(snapshot.data().studyHub);
+          }
           setBadge("Đã đồng bộ", "ok");
           statusEl.textContent = "Tự động đồng bộ môn học, câu hỏi & tiến độ";
         } else {
@@ -1425,4 +1438,3 @@
   </script>
 </body>
 </html>
-```[cite: 7]
