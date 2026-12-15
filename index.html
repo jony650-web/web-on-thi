@@ -293,7 +293,12 @@
 
     /* Navigator */
     .nav-panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; position: sticky; top: 16px; }
-    .nav-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 10px; }
+    .nav-grid {
+      display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 10px;
+      /* Hiển thị tối đa 10 câu (2 hàng x 5 cột), còn lại cuộn */
+      max-height: 82px; overflow-y: auto; overflow-x: hidden;
+      padding: 3px 6px 3px 3px; scrollbar-width: thin; align-content: start;
+    }
     .nav-item {
       height: 32px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface-2);
       color: var(--text); font-size: 12px; font-weight: 700; cursor: pointer;
